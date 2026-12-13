@@ -75,7 +75,7 @@ describe("BuyBlock", () => {
     expect(screen.getByText("$52,500.00")).toBeInTheDocument();
     expect(screen.getAllByText("Closing Costs").length).toBeGreaterThan(0);
     expect(screen.getByText("$17,500.00")).toBeInTheDocument();
-    expect(screen.getByText("Total Cash Needed")).toBeInTheDocument();
+    expect(screen.getByText("Cash to Close")).toBeInTheDocument();
     expect(screen.getByText("$70,000.00")).toBeInTheDocument();
   });
 

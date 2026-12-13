@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components */
 import type { Metadata } from "next";
 import { Navbar } from "@/components/uiComponents/Navbar";
 import { Footer } from "@/components/uiComponents/Footer";

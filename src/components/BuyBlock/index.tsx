@@ -260,7 +260,7 @@ export function BuyBlock({ data, onChange }: BuyBlockProps) {
                   }
                 />
                 <AnalysisItem
-                  label="Total Cash Needed"
+                  label="Cash to Close"
                   value={
                     totalCashNeeded > 0
                       ? `$${totalCashNeeded.toLocaleString("en-US", {

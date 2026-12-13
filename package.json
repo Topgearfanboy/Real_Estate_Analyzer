@@ -1,5 +1,5 @@
 {
-  "name": "react-ts-tailwind-template",
+  "name": "real-estate-analyzer",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -26,11 +26,9 @@
     "@google/genai": "^2.9.0",
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
-    "@tailwindcss/vite": "^4.2.2",
     "bcryptjs": "^3.0.3",
     "exceljs": "^4.4.0",
     "jose": "^6.2.3",
-    "jsonwebtoken": "^9.0.3",
     "lucide-react": "^0.468.0",
     "next": "^16.2.3",
     "pg": "^8.21.0",
@@ -49,16 +47,11 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
-    "@types/bcryptjs": "^2.4.6",
-    "@types/exceljs": "^0.5.3",
     "@types/jest": "^30.0.0",
-    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.12.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@types/react-google-recaptcha": "^2.1.9",
-    "@types/xlsx": "^0.0.35",
-    "@vitejs/plugin-react": "^6.0.1",
     "autoprefixer": "^10.4.27",
     "dotenv": "^16.4.7",
     "eslint": "^9.39.4",
@@ -72,7 +65,6 @@
     "tailwindcss": "^4.2.2",
     "ts-jest": "^29.4.9",
     "typescript": "~5.9.3",
-    "typescript-eslint": "^8.57.0",
-    "vite": "^8.0.1"
+    "typescript-eslint": "^8.57.0"
   }
 }

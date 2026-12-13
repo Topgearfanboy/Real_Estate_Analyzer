@@ -1,73 +1,82 @@
-# React + TypeScript + Vite
+# Real Estate Analyzer
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A real estate deal analysis app that models a property's full financial life cycle — purchase, renovation, refinance, rental income, and sale — with interactive graphs, key investment metrics, and an AI chat assistant.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Build a deal timeline** with composable blocks: buy, renovate, refinance, rent, and sell
+- **Live metrics** — ROI, cash-on-cash return, loan balances, monthly cash flow, and more, tracked as you build the timeline
+- **Interactive graphs** of equity, cash flow, and loan payoff over time (Recharts)
+- **AI chat assistant** for deal questions (Google Gemini)
+- **Remote project storage** with user accounts (JWT auth, PostgreSQL via Prisma) or local browser storage
+- **Excel export** of deal data, plus property tax lookups by zip code
+- **reCAPTCHA** on signup/contact to deter abuse
 
-## React Compiler
+## Tech Stack
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- [Next.js 16](https://nextjs.org) (App Router) + React 19 + TypeScript
+- [Tailwind CSS 4](https://tailwindcss.com)
+- [Prisma 7](https://www.prisma.io) + PostgreSQL (Supabase)
+- Jest + Testing Library (unit/component), Playwright (E2E)
 
-## Expanding the ESLint configuration
+## Getting Started
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### Prerequisites
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+- Node.js
+- A PostgreSQL database (Supabase works well; see the pooled/direct connection notes below)
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+### Setup
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+1. Install dependencies:
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+   ```sh
+   npm install
+   ```
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+2. Copy the environment template and fill in values:
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+   ```sh
+   cp .env.example .env
+   ```
+
+   | Variable | Purpose |
+   | --- | --- |
+   | `DATABASE_URL` | Pooled Postgres connection used at runtime |
+   | `DIRECT_URL` | Direct connection used for migrations only |
+   | `JWT_SECRET` | Secret for signing auth tokens |
+   | `NINJA_API_KEY` | API Ninjas key for property tax lookups |
+   | `GEMINI_API_KEY` | Google Gemini key for the AI chat assistant |
+   | `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` / `RECAPTCHA_SECRET_KEY` | reCAPTCHA v2 keys |
+
+3. Run database migrations:
+
+   ```sh
+   npx prisma migrate deploy
+   ```
+
+4. Start the dev server:
+
+   ```sh
+   npm run dev
+   ```
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the Next.js dev server |
+| `npm run build` | Production build (standalone output) |
+| `npm run start` | Start the production server |
+| `npm run lint` | ESLint |
+| `npm run test` | Unit tests + E2E tests |
+| `npm run test:unit` | Jest unit/component tests |
+| `npm run test:coverage` | Jest with coverage report |
+| `npm run test:e2e` | Playwright E2E tests |
+| `npm run test:ci` | Full pipeline: typecheck, lint, build, unit, E2E |
+| `npm run security:scan` | OSV dependency vulnerability scan |
+
+## Testing Notes
+
+- E2E tests run against a real database and spin up a local dev server automatically (or use `TEST_BASE_URL` to target an existing server).
+- A pre-commit hook (configured automatically via `npm install`) runs the security scan and the full test suite; bypass with `git commit --no-verify` if needed.

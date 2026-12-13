@@ -34,7 +34,6 @@ export default {
     "app/**/*.{ts,tsx}",
     "!src/**/*.d.ts",
     "!src/jest.setup.ts",
-    "!src/index.css",
     "!**/*.config.*",
     "!**/*.test.{ts,tsx}",
   ],

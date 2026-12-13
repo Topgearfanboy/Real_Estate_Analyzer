@@ -1,5 +1,9 @@
 TODO:
 
+- Add actual Cash to close calculations such a prepaids and tax stamps to calculation within buy block
+- Make Net Present Value in chart say Final Present Value when not hovering
+- add skelaton loaders
+- multi family support
 - implement captchas for sign up
 - logic to see if project is viable based off the buy
 - holding balance in terms of months of mortgage

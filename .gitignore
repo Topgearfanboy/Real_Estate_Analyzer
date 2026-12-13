@@ -7,6 +7,9 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# TypeScript build cache
+*.tsbuildinfo
+
 # Environment variables
 .env
 .env.local
