@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { SellBlockData } from "../../types";
 import { CurrencyField } from "../uiComponents/fieldTypes/CurrencyField";
 import { LabeledCurrencyOrPercentageField } from "../shared/LabeledCurrencyOrPercentageField";
@@ -8,7 +9,7 @@ interface SellBlockProps {
   onChange: (data: SellBlockData) => void;
 }
 
-export function SellBlock({ data, onChange }: SellBlockProps) {
+function SellBlockComponent({ data, onChange }: SellBlockProps) {
   const updateField = <K extends keyof SellBlockData>(
     field: K,
     value: SellBlockData[K],
@@ -59,3 +60,5 @@ export function SellBlock({ data, onChange }: SellBlockProps) {
     </div>
   );
 }
+
+export const SellBlock = memo(SellBlockComponent);

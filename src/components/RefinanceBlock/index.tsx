@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, memo } from "react";
 import type { RefinanceBlockData } from "../../types";
 import { CurrencyField } from "../uiComponents/fieldTypes/CurrencyField";
 import { PercentageField } from "../uiComponents/fieldTypes/PercentageField";
@@ -22,7 +22,7 @@ interface RefinanceBlockProps {
   onChange: (data: RefinanceBlockData) => void;
 }
 
-export function RefinanceBlock({ data, onChange }: RefinanceBlockProps) {
+function RefinanceBlockComponent({ data, onChange }: RefinanceBlockProps) {
   const [remainingEquityExpanded, setRemainingEquityExpanded] = useState(false);
 
   return (
@@ -216,3 +216,5 @@ export function RefinanceBlock({ data, onChange }: RefinanceBlockProps) {
     </div>
   );
 }
+
+export const RefinanceBlock = memo(RefinanceBlockComponent);

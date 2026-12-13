@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { verifyToken } from "./src/lib/auth";
 
-const PUBLIC_ROUTES = [
+// Exact-match set: startsWith() matching would also expose unintended
+// subpaths (e.g. /login/admin or /api/auth/login/extra) without a valid
+// session.
+const PUBLIC_ROUTES = new Set([
   "/login",
   "/register",
   "/terms",
@@ -13,14 +16,14 @@ const PUBLIC_ROUTES = [
   "/api/auth/register",
   "/api/auth/logout",
   "/api/health",
-];
+]);
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("auth-token")?.value;
 
   // Allow public routes
-  if (PUBLIC_ROUTES.some((route) => pathname.startsWith(route))) {
+  if (PUBLIC_ROUTES.has(pathname)) {
     return NextResponse.next();
   }
 

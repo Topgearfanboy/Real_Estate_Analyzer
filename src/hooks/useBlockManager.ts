@@ -156,7 +156,7 @@ export function useBlockManager(
 
     if (needsUpdate) {
       // Use setTimeout to defer the state update and avoid cascading renders
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         setBlocks((prevBlocks) =>
           prevBlocks.map((block) => {
             if (
@@ -175,6 +175,7 @@ export function useBlockManager(
           }),
         );
       }, 0);
+      return () => clearTimeout(timer);
     }
   }, [blocks, projectSettings, calculateAppreciatedValue]);
 

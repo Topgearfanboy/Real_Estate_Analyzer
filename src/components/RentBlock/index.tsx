@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { RentBlockData } from "../../types";
 import { CurrencyField } from "../uiComponents/fieldTypes/CurrencyField";
 import { LabeledCurrencyOrPercentageField } from "../shared/LabeledCurrencyOrPercentageField";
@@ -14,7 +15,7 @@ interface RentBlockProps {
   onChange: (data: RentBlockData) => void;
 }
 
-export function RentBlock({ data, onChange }: RentBlockProps) {
+function RentBlockComponent({ data, onChange }: RentBlockProps) {
   const updateField = <K extends keyof RentBlockData>(
     field: K,
     value: RentBlockData[K],
@@ -106,3 +107,5 @@ export function RentBlock({ data, onChange }: RentBlockProps) {
     </div>
   );
 }
+
+export const RentBlock = memo(RentBlockComponent);

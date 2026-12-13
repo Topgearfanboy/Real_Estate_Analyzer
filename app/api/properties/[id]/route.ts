@@ -1,8 +1,32 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { toTitleCase } from "@/utils/formatting";
 import type { Property, Block, ProjectSettings } from "@/types";
+
+// Validation schema for property updates (partial — only present fields
+// are updated). Blocks are structurally validated and count-limited; the
+// per-block `data` payload is app-defined JSON.
+const updatePropertySchema = z.object({
+  name: z.string().trim().min(1, "Property name is required").max(100).optional(),
+  zipCode: z.string().max(10).nullish(),
+  county: z.string().max(100).nullish(),
+  blocks: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(100),
+        type: z.enum(["buy", "renovate", "refinance", "rent", "sell"]),
+        data: z.record(z.string(), z.unknown()),
+      }),
+    )
+    .max(25)
+    .optional(),
+  projectSettings: z.record(z.string(), z.unknown()).optional(),
+});
+
+// Reject oversized update payloads before parsing them.
+const MAX_UPDATE_BODY_BYTES = 1_000_000; // 1 MB
 
 // GET /api/properties/[id] - Get a single property
 export async function GET(
@@ -73,48 +97,33 @@ export async function PUT(
     }
 
     const { id } = await params;
-    const body = await request.json();
-    const { name, zipCode, county, blocks, projectSettings } = body;
 
-    // Validate inputs before touching the DB
-    if (name !== undefined && (typeof name !== "string" || !name.trim())) {
+    const contentLength = Number(
+      request.headers.get("content-length") ?? "0",
+    );
+    if (Number.isFinite(contentLength) && contentLength > MAX_UPDATE_BODY_BYTES) {
       return NextResponse.json(
-        { error: "Property name must be a non-empty string" },
-        { status: 400 },
-      );
-    }
-    if (blocks !== undefined && !Array.isArray(blocks)) {
-      return NextResponse.json(
-        { error: "blocks must be an array" },
-        { status: 400 },
-      );
-    }
-    if (
-      projectSettings !== undefined &&
-      (typeof projectSettings !== "object" ||
-        projectSettings === null ||
-        Array.isArray(projectSettings))
-    ) {
-      return NextResponse.json(
-        { error: "projectSettings must be an object" },
-        { status: 400 },
+        { error: "Request body too large" },
+        { status: 413 },
       );
     }
 
-    // Verify ownership
-    const existingProperty = await prisma.property.findFirst({
-      where: {
-        id,
-        userId: user.userId,
-      },
-    });
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
 
-    if (!existingProperty) {
+    const parsed = updatePropertySchema.safeParse(body);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
       return NextResponse.json(
-        { error: "Property not found" },
-        { status: 404 },
+        { error: firstIssue?.message ?? "Invalid input" },
+        { status: 400 },
       );
     }
+    const { name, zipCode, county, blocks, projectSettings } = parsed.data;
 
     const updateData: {
       name?: string;
@@ -129,14 +138,36 @@ export async function PUT(
       updateData.zipCode = zipCode?.trim().toLowerCase() || null;
     if (county !== undefined)
       updateData.county = county ? toTitleCase(county) : null;
-    if (blocks !== undefined) updateData.blocks = blocks;
+    if (blocks !== undefined)
+      updateData.blocks = blocks as unknown as Block[];
     if (projectSettings !== undefined)
-      updateData.projectSettings = projectSettings;
+      updateData.projectSettings =
+        projectSettings as unknown as ProjectSettings;
 
-    const dbProperty = await prisma.property.update({
-      where: { id },
+    // Ownership-scoped write: the update only applies if the property still
+    // belongs to this user, so the check and the write cannot diverge.
+    const updateResult = await prisma.property.updateMany({
+      where: { id, userId: user.userId },
       data: updateData,
     });
+
+    if (updateResult.count === 0) {
+      return NextResponse.json(
+        { error: "Property not found" },
+        { status: 404 },
+      );
+    }
+
+    const dbProperty = await prisma.property.findFirst({
+      where: { id, userId: user.userId },
+    });
+
+    if (!dbProperty) {
+      return NextResponse.json(
+        { error: "Property not found" },
+        { status: 404 },
+      );
+    }
 
     const property: Property = {
       id: dbProperty.id,
@@ -181,26 +212,19 @@ export async function DELETE(
 
     const { id } = await params;
 
-    // Verify ownership
-    const existingProperty = await prisma.property.findFirst({
-      where: {
-        id,
-        userId: user.userId,
-      },
+    // Soft delete (mark inactive) with an ownership-scoped write, so the
+    // ownership check and the write cannot diverge.
+    const deleteResult = await prisma.property.updateMany({
+      where: { id, userId: user.userId },
+      data: { isActive: false },
     });
 
-    if (!existingProperty) {
+    if (deleteResult.count === 0) {
       return NextResponse.json(
         { error: "Property not found" },
         { status: 404 },
       );
     }
-
-    // Soft delete: mark as inactive instead of deleting
-    await prisma.property.update({
-      where: { id },
-      data: { isActive: false },
-    });
 
     return NextResponse.json({ success: true });
   } catch (error) {

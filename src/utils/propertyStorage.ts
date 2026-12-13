@@ -41,7 +41,10 @@ export async function getPropertyById(id: string): Promise<Property | null> {
   }
 }
 
-export async function saveProperty(property: Property): Promise<Property> {
+export async function saveProperty(
+  property: Property,
+  signal?: AbortSignal,
+): Promise<Property> {
   try {
     const response = await fetch(`/api/properties/${property.id}`, {
       method: "PUT",
@@ -53,6 +56,7 @@ export async function saveProperty(property: Property): Promise<Property> {
         blocks: property.blocks,
         projectSettings: property.projectSettings,
       }),
+      signal,
     });
 
     if (!response.ok) {
@@ -65,6 +69,11 @@ export async function saveProperty(property: Property): Promise<Property> {
     const data = await response.json();
     return data.property;
   } catch (error) {
+    // Re-throw aborts silently so callers can distinguish cancelled saves
+    // from real failures.
+    if (error instanceof Error && error.name === "AbortError") {
+      throw error;
+    }
     console.error("Failed to save property:", error);
     throw error;
   }

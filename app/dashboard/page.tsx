@@ -26,17 +26,18 @@ export default function DashboardPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Fetch user
-        const userResponse = await fetch("/api/auth/me");
+        // Fetch user and properties in parallel; getProperties() rejects with
+        // "Unauthorized" on 401, which the catch below turns into a redirect.
+        const [userResponse, props] = await Promise.all([
+          fetch("/api/auth/me"),
+          getProperties(),
+        ]);
         if (!userResponse.ok) {
           router.push("/login");
           return;
         }
         const userData = await userResponse.json();
         setUser(userData.user);
-
-        // Fetch properties
-        const props = await getProperties();
         setProperties(props);
         setError(null);
       } catch (err) {

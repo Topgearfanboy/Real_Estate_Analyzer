@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, memo } from "react";
 import type { BuyBlockData } from "../../types";
 import { TextField } from "../uiComponents/fieldTypes/TextField";
 import { CurrencyField } from "../uiComponents/fieldTypes/CurrencyField";
@@ -23,7 +23,7 @@ interface BuyBlockProps {
   onChange: (data: BuyBlockData) => void;
 }
 
-export function BuyBlock({ data, onChange }: BuyBlockProps) {
+function BuyBlockComponent({ data, onChange }: BuyBlockProps) {
   const [projectPlanningExpanded, setProjectPlanningExpanded] = useState(false);
   const [purchaseSummaryExpanded, setPurchaseSummaryExpanded] = useState(false);
 
@@ -343,3 +343,5 @@ export function BuyBlock({ data, onChange }: BuyBlockProps) {
     </div>
   );
 }
+
+export const BuyBlock = memo(BuyBlockComponent);

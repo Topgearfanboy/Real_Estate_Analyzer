@@ -4,6 +4,16 @@ import { Block, ProjectSettings } from "@/types";
 import { calculateBuildData } from "../build/helpers/buildData";
 import { getCurrentUser } from "@/lib/auth";
 
+/**
+ * Spreadsheet formula-injection guard: Excel/Sheets treat cell strings
+ * starting with =, +, -, @, tab, or CR as formulas. Prefix such values
+ * with an apostrophe so they are stored as inert text.
+ */
+function sanitizeCell(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
+
 export async function POST(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) {
@@ -39,13 +49,13 @@ export async function POST(request: NextRequest) {
       [],
       ["Project Settings"],
       ["Years", 50],
-      ["Cash Strategy", projectSettings.cashStrategy],
+      ["Cash Strategy", sanitizeCell(projectSettings.cashStrategy)],
       ["Ideal Cash Holding Balance", projectSettings.idealCashHoldingBalance],
       [
         "Estimated Home Appreciation Rate",
         projectSettings.estimatedHomeAppreciationRate,
       ],
-      ["Purchase Date", projectSettings.purchaseDate],
+      ["Purchase Date", sanitizeCell(projectSettings.purchaseDate)],
       [],
       ["Blocks", blocks.length],
       ["Monthly Payment", result.monthlyPayment],
@@ -54,7 +64,7 @@ export async function POST(request: NextRequest) {
 
     // Timeseries sheet — rows = metric types, columns = months
     const timeseriesSheet = workbook.addWorksheet("Timeseries");
-    const headers = ["Metric", ...graphData.map((d) => d.date)];
+    const headers = ["Metric", ...graphData.map((d) => sanitizeCell(d.date))];
     timeseriesSheet.addRow(headers);
     timeseriesSheet.addRow([
       "Cash on Hand",
@@ -87,7 +97,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Error in /api/export:", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unknown error" },
+      { error: "Failed to generate export" },
       { status: 500 },
     );
   }

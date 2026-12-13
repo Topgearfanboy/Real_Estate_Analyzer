@@ -3,10 +3,10 @@ import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { verifyPassword, generateToken } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/clientIp";
 
 export async function POST(request: NextRequest) {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+  const ip = getClientIp(request);
   const { allowed, retryAfterMs } = checkRateLimit(`login:${ip}`, {
     maxRequests: 10,
     windowMs: 15 * 60 * 1000,
@@ -64,12 +64,6 @@ export async function POST(request: NextRequest) {
 
     // Generate token and set cookie
     const token = await generateToken({ userId: user.id, email: user.email });
-    console.log(
-      "[LOGIN] Generated token for user:",
-      user.email,
-      "token:",
-      token.substring(0, 20) + "...",
-    );
 
     // Create response with cookie header
     const response = NextResponse.json({
@@ -90,7 +84,6 @@ export async function POST(request: NextRequest) {
       path: "/",
     });
 
-    console.log("[LOGIN] Cookie set on response, returning");
     return response;
   } catch (error) {
     console.error("Login error:", error);

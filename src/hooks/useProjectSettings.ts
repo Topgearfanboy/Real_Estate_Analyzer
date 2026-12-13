@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import type { ProjectSettings } from "@/types";
 
 interface UseProjectSettingsReturn {
@@ -33,14 +33,25 @@ export function useProjectSettings(
     initialSettings?.purchaseDate ?? new Date().toISOString().split("T")[0],
   );
 
-  const getProjectSettings = (): ProjectSettings => ({
-    years: selectedYears,
-    cashStrategy,
-    idealCashHoldingBalance: parseFloat(idealCashHoldingBalance) || 0,
-    estimatedHomeAppreciationRate:
-      parseFloat(estimatedHomeAppreciationRate) || 0,
-    purchaseDate,
-  });
+  // Memoized so consumers can safely use it in effect dependency arrays
+  // without re-running effects on every render.
+  const getProjectSettings = useCallback(
+    (): ProjectSettings => ({
+      years: selectedYears,
+      cashStrategy,
+      idealCashHoldingBalance: parseFloat(idealCashHoldingBalance) || 0,
+      estimatedHomeAppreciationRate:
+        parseFloat(estimatedHomeAppreciationRate) || 0,
+      purchaseDate,
+    }),
+    [
+      selectedYears,
+      cashStrategy,
+      idealCashHoldingBalance,
+      estimatedHomeAppreciationRate,
+      purchaseDate,
+    ],
+  );
 
   return {
     selectedYears,

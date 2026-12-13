@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, memo } from "react";
 import type { RenovateBlockData, RenovationItem } from "../../types";
 import { CurrencyField } from "../uiComponents/fieldTypes/CurrencyField";
 import { AnalysisItem } from "../uiComponents/AnalysisItem";
@@ -24,7 +24,7 @@ interface RenovateBlockProps {
   loanOverlapMonths?: number;
 }
 
-export function RenovateBlock({
+function RenovateBlockComponent({
   data,
   onChange,
   monthlyPayment,
@@ -185,3 +185,5 @@ export function RenovateBlock({
     </div>
   );
 }
+
+export const RenovateBlock = memo(RenovateBlockComponent);

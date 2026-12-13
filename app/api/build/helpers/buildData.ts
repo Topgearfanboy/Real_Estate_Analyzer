@@ -14,8 +14,17 @@ export interface BuildDataResult {
   graphData: GraphDataPoint[];
   monthlyPayment: number;
   loanOverlapMonthsMap: Record<number, number>;
+  /**
+   * Calculated refinance values for non-cash-out refinances, returned as an
+   * explicit field instead of echoing (and mutating) the caller's blocks.
+   * `null` when no refinance calculation applies.
+   */
+  refinance: {
+    cost: string;
+    costType: "$";
+    calculatedPercentage: string;
+  } | null;
   debug: {
-    blocks: Block[];
     calculatedRefinancePercentage: string | null;
   };
   meta: {
@@ -64,8 +73,8 @@ export async function calculateBuildData(
     graphData,
     monthlyPayment,
     loanOverlapMonthsMap,
+    refinance: null,
     debug: {
-      blocks,
       calculatedRefinancePercentage: null,
     },
     meta: {
@@ -130,9 +139,14 @@ export async function calculateBuildData(
           : "0";
       result.debug.calculatedRefinancePercentage = calculatedPercentage;
 
-      // Set the financed amount (cost) in the refinance block data to the remaining balance
-      refinanceData.cost = remainingBalance.toFixed(2);
-      refinanceData.costType = "$";
+      // Report the financed amount (remaining balance) explicitly. The input
+      // blocks are never mutated; the client applies these values to its own
+      // refinance block state.
+      result.refinance = {
+        cost: remainingBalance.toFixed(2),
+        costType: "$",
+        calculatedPercentage,
+      };
     }
   }
 

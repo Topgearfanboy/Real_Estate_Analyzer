@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, memo, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import type {
@@ -50,6 +50,66 @@ const ChatPanel = dynamic(
   { ssr: false },
 );
 
+// How long to wait for edits to settle before auto-saving.
+const AUTOSAVE_DEBOUNCE_MS = 1000;
+
+interface BlockEditorProps {
+  block: Block;
+  monthlyPayment: number;
+  loanOverlapMonths: number;
+  updateBlockData: (id: string, data: Block["data"]) => void;
+}
+
+// Memoized wrapper around the block components. Because the onChange
+// handler is created with useCallback (block.id and updateBlockData are
+// stable), React.memo lets a block skip re-rendering when unrelated page
+// state (hover, metrics, etc.) changes.
+const BlockEditor = memo(function BlockEditor({
+  block,
+  monthlyPayment,
+  loanOverlapMonths,
+  updateBlockData,
+}: BlockEditorProps) {
+  const handleChange = useCallback(
+    (data: Block["data"]) => updateBlockData(block.id, data),
+    [block.id, updateBlockData],
+  );
+
+  return (
+    <>
+      {block.type === "buy" && (
+        <BuyBlock
+          data={block.data as BuyBlockData}
+          onChange={handleChange}
+        />
+      )}
+      {block.type === "renovate" && (
+        <RenovateBlock
+          data={block.data as RenovateBlockData}
+          onChange={handleChange}
+          monthlyPayment={monthlyPayment}
+          loanOverlapMonths={loanOverlapMonths}
+        />
+      )}
+      {block.type === "refinance" && (
+        <RefinanceBlock
+          data={block.data as RefinanceBlockData}
+          onChange={handleChange}
+        />
+      )}
+      {block.type === "rent" && (
+        <RentBlock data={block.data as RentBlockData} onChange={handleChange} />
+      )}
+      {block.type === "sell" && (
+        <SellBlock
+          data={block.data as SellBlockData}
+          onChange={handleChange}
+        />
+      )}
+    </>
+  );
+});
+
 interface GraphDataPoint {
   date: string;
   investedCapital: number;
@@ -97,15 +157,25 @@ export default function BuildProperty() {
     getProjectSettings,
   } = useProjectSettings();
 
-  // Create project settings object to pass to useBlockManager
-  const currentProjectSettings = {
-    years: selectedYears,
-    cashStrategy,
-    idealCashHoldingBalance: parseFloat(idealCashHoldingBalance) || 0,
-    estimatedHomeAppreciationRate:
-      parseFloat(estimatedHomeAppreciationRate) || 0,
-    purchaseDate,
-  };
+  // Create project settings object to pass to useBlockManager. Memoized so
+  // its identity is stable across renders unless a setting actually changes.
+  const currentProjectSettings = useMemo(
+    () => ({
+      years: selectedYears,
+      cashStrategy,
+      idealCashHoldingBalance: parseFloat(idealCashHoldingBalance) || 0,
+      estimatedHomeAppreciationRate:
+        parseFloat(estimatedHomeAppreciationRate) || 0,
+      purchaseDate,
+    }),
+    [
+      selectedYears,
+      cashStrategy,
+      idealCashHoldingBalance,
+      estimatedHomeAppreciationRate,
+      purchaseDate,
+    ],
+  );
 
   const {
     blocks,
@@ -121,32 +191,19 @@ export default function BuildProperty() {
     currentProjectSettings,
     property?.propertyTaxRate,
   );
-  const [metrics, setMetrics] = useState<{
-    roi: number;
-    cashOnCashReturn: number;
-    timeToPayOffLoan: number | null;
-    totalProfit: number;
-    netPresentValue: number;
-    annualizedRoi: number;
-    capRate: number;
-    netOperatingIncome: number;
-    totalRoi: number;
-  }>({
-    roi: 0,
-    cashOnCashReturn: 0,
-    timeToPayOffLoan: null,
-    totalProfit: 0,
-    netPresentValue: 0,
-    annualizedRoi: 0,
-    capRate: 0,
-    netOperatingIncome: 0,
-    totalRoi: 0,
-  });
+
+  // Metrics are computed client-side from the graph data returned by
+  // /api/build (previously duplicated by a separate /api/metrics round-trip).
+  const metrics = useMemo(() => calculateKeyMetrics(graphData), [graphData]);
 
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+
+  // Set while the initial property load happens so the auto-save effect
+  // skips the save that would otherwise fire from the load's state updates.
+  const skipNextAutoSaveRef = useRef(false);
 
   useEffect(() => {
     const loadProperty = async () => {
@@ -157,6 +214,7 @@ export default function BuildProperty() {
           return;
         }
 
+        skipNextAutoSaveRef.current = true;
         setProperty(loaded);
         setBlocks(loaded.blocks);
         setSelectedYears(loaded.projectSettings.years);
@@ -193,10 +251,13 @@ export default function BuildProperty() {
     setPurchaseDate,
   ]);
 
-  const displayMetrics =
-    hoveredIndex !== null && graphData.length > 0
-      ? calculateKeyMetrics(graphData.slice(0, hoveredIndex + 1))
-      : metrics;
+  const displayMetrics = useMemo(
+    () =>
+      hoveredIndex !== null && graphData.length > 0
+        ? calculateKeyMetrics(graphData.slice(0, hoveredIndex + 1))
+        : metrics,
+    [hoveredIndex, graphData, metrics],
+  );
 
   const hoveredTimeLabel =
     hoveredIndex !== null && graphData.length > 0
@@ -210,18 +271,32 @@ export default function BuildProperty() {
         })()
       : null;
 
+  // Debounced auto-save: waits for edits to settle before persisting,
+  // cancels the pending (or in-flight) save when newer edits arrive, and
+  // skips the save triggered by the initial property load.
   useEffect(() => {
-    const autoSave = async () => {
-      if (property) {
+    if (!property) return;
+
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void (async () => {
         try {
           const updatedProperty: Property = {
             ...property,
             blocks,
-            projectSettings: getProjectSettings(),
+            projectSettings: currentProjectSettings,
           };
-          await saveProperty(updatedProperty);
+          await saveProperty(updatedProperty, controller.signal);
           setSaveError(null);
         } catch (error) {
+          if (error instanceof Error && error.name === "AbortError") {
+            return; // Superseded by a newer edit
+          }
           if (error instanceof Error && error.message === "Unauthorized") {
             router.push("/login");
           } else {
@@ -229,21 +304,14 @@ export default function BuildProperty() {
             setSaveError("Failed to save changes");
           }
         }
-      }
-    };
+      })();
+    }, AUTOSAVE_DEBOUNCE_MS);
 
-    autoSave();
-  }, [
-    blocks,
-    selectedYears,
-    cashStrategy,
-    idealCashHoldingBalance,
-    estimatedHomeAppreciationRate,
-    purchaseDate,
-    property,
-    getProjectSettings,
-    router,
-  ]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [blocks, currentProjectSettings, property, router]);
 
   const handleExport = async () => {
     try {
@@ -314,56 +382,47 @@ export default function BuildProperty() {
             },
             monthlyPayment: result.monthlyPayment,
             loanOverlapMonthsMap: result.loanOverlapMonthsMap,
-            debugBlocksSetup: result.debug?.blocks || null,
+            refinance: result.refinance || null,
             fullResponse: { ...result, debug: undefined },
           });
         }
 
-        if (result.debug) {
-          if (result.debug.blocks && result.debug.blocks.length > 0) {
-            const hasCalculatedRefinance = result.debug.blocks.some(
-              (b: Block) =>
-                b.type === "refinance" &&
-                (b.data as RefinanceBlockData)?.cost &&
-                parseFloat((b.data as RefinanceBlockData).cost) > 0,
+        // Apply the server-calculated refinance values (remaining loan
+        // balance) to the refinance block. The server reports these in an
+        // explicit field instead of echoing back mutated blocks.
+        const calculatedRefinance:
+          | { cost: string; costType: "$" }
+          | null
+          | undefined = result.refinance;
+        if (
+          calculatedRefinance &&
+          parseFloat(calculatedRefinance.cost) > 0
+        ) {
+          setBlocks((prevBlocks: Block[]): Block[] => {
+            let changed = false;
+            const updatedBlocks: Block[] = prevBlocks.map(
+              (prevBlock: Block): Block => {
+                if (prevBlock.type !== "refinance") return prevBlock;
+                const prevData = prevBlock.data as RefinanceBlockData;
+                if (
+                  prevData.cost !== calculatedRefinance.cost ||
+                  prevData.costType !== calculatedRefinance.costType
+                ) {
+                  changed = true;
+                  return {
+                    ...prevBlock,
+                    data: {
+                      ...prevBlock.data,
+                      cost: calculatedRefinance.cost,
+                      costType: calculatedRefinance.costType,
+                    },
+                  };
+                }
+                return prevBlock;
+              },
             );
-            if (hasCalculatedRefinance) {
-              setBlocks((prevBlocks: Block[]): Block[] => {
-                let changed = false;
-                const updatedBlocks: Block[] = prevBlocks.map(
-                  (prevBlock: Block): Block => {
-                    const calculatedBlock = result.debug.blocks.find(
-                      (cb: Block) => cb.type === prevBlock.type,
-                    );
-                    if (
-                      calculatedBlock &&
-                      calculatedBlock.data &&
-                      prevBlock.type === "refinance" &&
-                      calculatedBlock.data.cost
-                    ) {
-                      const prevData = prevBlock.data as RefinanceBlockData;
-                      if (
-                        prevData.cost !== calculatedBlock.data.cost ||
-                        prevData.costType !== calculatedBlock.data.costType
-                      ) {
-                        changed = true;
-                        return {
-                          ...prevBlock,
-                          data: {
-                            ...prevBlock.data,
-                            cost: calculatedBlock.data.cost,
-                            costType: calculatedBlock.data.costType,
-                          },
-                        };
-                      }
-                    }
-                    return prevBlock;
-                  },
-                );
-                return changed ? updatedBlocks : prevBlocks;
-              });
-            }
-          }
+            return changed ? updatedBlocks : prevBlocks;
+          });
         }
         if (result.graphData) {
           setGraphData(result.graphData);
@@ -395,71 +454,6 @@ export default function BuildProperty() {
     estimatedHomeAppreciationRate,
     purchaseDate,
     setBlocks,
-  ]);
-
-  useEffect(() => {
-    const calculateMetrics = async () => {
-      try {
-        const projectSettings: ProjectSettings = {
-          years: selectedYears,
-          cashStrategy,
-          idealCashHoldingBalance: parseFloat(idealCashHoldingBalance) || 0,
-          estimatedHomeAppreciationRate:
-            parseFloat(estimatedHomeAppreciationRate) || 0,
-          purchaseDate,
-        };
-
-        const response = await fetch("/api/metrics", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            blocksJson: JSON.stringify(blocks),
-            projectSettings,
-          }),
-        });
-        if (!response.ok) {
-          throw new Error(
-            `API error: ${response.status} ${response.statusText}`,
-          );
-        }
-        const result = await response.json();
-        if (result.metrics) {
-          if (process.env.NEXT_PUBLIC_DEBUG_LOGS === "true") {
-            console.log({
-              debug: "METRICS_CALCULATION",
-              metrics: result.metrics,
-              roi: result.metrics.roi,
-              annualizedRoi: result.metrics.annualizedRoi,
-              cashOnCashReturn: result.metrics.cashOnCashReturn,
-              capRate: result.metrics.capRate,
-              netOperatingIncome: result.metrics.netOperatingIncome,
-              netPresentValue: result.metrics.netPresentValue,
-              totalProfit: result.metrics.totalProfit,
-              timeToPayOffLoan: result.metrics.timeToPayOffLoan,
-            });
-          }
-          setMetrics(result.metrics);
-        }
-      } catch (error) {
-        console.error("Failed to calculate metrics:", error);
-        if (error instanceof Error) {
-          console.error("Error details:", error.message);
-        }
-      }
-    };
-
-    if (blocks.length === 0) return;
-    const metricsTimer = setTimeout(() => {
-      void calculateMetrics();
-    }, 500);
-    return () => clearTimeout(metricsTimer);
-  }, [
-    blocks,
-    selectedYears,
-    cashStrategy,
-    idealCashHoldingBalance,
-    estimatedHomeAppreciationRate,
-    purchaseDate,
   ]);
 
   if (isLoading) {
@@ -690,38 +684,12 @@ export default function BuildProperty() {
               </div>
 
               <div className="p-4">
-                {block.type === "buy" && (
-                  <BuyBlock
-                    data={block.data as BuyBlockData}
-                    onChange={(data) => updateBlockData(block.id, data)}
-                  />
-                )}
-                {block.type === "renovate" && (
-                  <RenovateBlock
-                    data={block.data as RenovateBlockData}
-                    onChange={(data) => updateBlockData(block.id, data)}
-                    monthlyPayment={monthlyPayment}
-                    loanOverlapMonths={loanOverlapMonthsMap[index] || 0}
-                  />
-                )}
-                {block.type === "refinance" && (
-                  <RefinanceBlock
-                    data={block.data as RefinanceBlockData}
-                    onChange={(data) => updateBlockData(block.id, data)}
-                  />
-                )}
-                {block.type === "rent" && (
-                  <RentBlock
-                    data={block.data as RentBlockData}
-                    onChange={(data) => updateBlockData(block.id, data)}
-                  />
-                )}
-                {block.type === "sell" && (
-                  <SellBlock
-                    data={block.data as SellBlockData}
-                    onChange={(data) => updateBlockData(block.id, data)}
-                  />
-                )}
+                <BlockEditor
+                  block={block}
+                  monthlyPayment={monthlyPayment}
+                  loanOverlapMonths={loanOverlapMonthsMap[index] || 0}
+                  updateBlockData={updateBlockData}
+                />
               </div>
             </div>
           ))}
