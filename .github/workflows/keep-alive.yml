@@ -1,0 +1,40 @@
+name: Supabase Keep-Alive
+
+# Pings the /api/health endpoint (which runs a SELECT 1 against Supabase) so the
+# free-tier Supabase project is never idle for 7 days and gets auto-paused.
+#
+# Replaces the Vercel cron job: Vercel's Hobby plan only allows *daily* crons and
+# its scheduler was not reliably firing this endpoint. GitHub Actions runs on
+# GitHub's schedulers, is independent of the Vercel plan, and records a visible
+# run history under the repo's "Actions" tab.
+
+on:
+  schedule:
+    # Every 6 hours: 00:00, 06:00, 12:00, 18:00 UTC
+    - cron: "0 */6 * * *"
+  # Adds a "Run workflow" button so it can be triggered manually for testing.
+  workflow_dispatch:
+
+jobs:
+  ping:
+    name: Ping /api/health
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping health endpoint
+        run: |
+          url="https://real-estate-analyzer-5beq.vercel.app/api/health"
+          echo "Pinging $url"
+          http_code=$(curl -sS -o /tmp/health.json -w '%{http_code}' --max-time 30 "$url" || true)
+          echo "HTTP status: $http_code"
+          echo "Response body:"
+          cat /tmp/health.json
+          echo
+          if [ "$http_code" != "200" ]; then
+            echo "::error::Health check failed with HTTP $http_code"
+            exit 1
+          fi
+          if ! grep -q '"database":"connected"' /tmp/health.json; then
+            echo "::error::Health check did not confirm a database connection"
+            exit 1
+          fi
+          echo "Keep-alive ping succeeded: Supabase database is connected"
